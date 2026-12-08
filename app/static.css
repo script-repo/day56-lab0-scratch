@@ -1,0 +1,13 @@
+:root{color-scheme:light;--ink:#19352c;--green:#0b513e;--border:#c6d9cf;--wash:#edf5f0}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--wash);font:16px/1.5 system-ui,sans-serif;padding-bottom:5rem}
+header{padding:2rem clamp(1rem,5vw,4rem);background:linear-gradient(120deg,#083d33,#0e624d);color:#fff}
+header p{color:#e6faf0;margin:.25rem 0;letter-spacing:.02em}h1{font-size:clamp(1.75rem,4vw,3rem);line-height:1.12;margin:.3rem 0}
+main{max-width:80rem;margin:auto;padding:0 clamp(.8rem,4vw,3rem)}
+section{background:white;border:1px solid var(--border);padding:clamp(.8rem,3vw,1.4rem);margin:1rem 0;border-radius:14px;box-shadow:0 12px 28px #16382b0a}
+h2{font-size:1.2rem;margin:.1rem 0 .65rem}label{font-weight:600}textarea{display:block;width:100%;min-height:4.5rem;margin:.35rem 0;resize:vertical}
+button,input,select,textarea{font:inherit;border:1px solid #73968a;border-radius:7px;padding:.35rem .55rem}
+button{background:var(--green);color:white;margin:.3rem .25rem .3rem 0;cursor:pointer}a{color:#074d3b}a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #855000;outline-offset:3px}
+.table{overflow:auto;margin-top:.5rem}table{width:100%;border-collapse:collapse;min-width:42rem}
+th,td{text-align:left;padding:.6rem;border-bottom:1px solid var(--border);vertical-align:top}th{background:var(--wash)}
+td input[type=number]{width:5rem}td input[name=reason]{max-width:9rem}td small{font-weight:600}
+.build-badge{position:fixed;bottom:1rem;left:1rem;background:#073e33;color:#fff;padding:.65rem .8rem;border-radius:8px;box-shadow:0 5px 18px #073e3340}
