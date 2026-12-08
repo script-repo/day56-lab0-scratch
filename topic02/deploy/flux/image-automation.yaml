@@ -1,0 +1,53 @@
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: right-of-way-__GRP__
+  namespace: flux-system
+spec:
+  image: ghcr.io/__GITHUB_ORG__/agentic-workshop-__GRP__
+  interval: 1m
+  secretRef:
+    name: ghcr-read            # [FACILITATOR SETUP] docker-registry secret able to read GHCR
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: right-of-way-__GRP__-dev
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: right-of-way-__GRP__
+  filterTags:
+    pattern: '^main-[a-f0-9]{7}-(?P<ts>[0-9]+)$'
+    extract: '$ts'
+  policy:
+    numerical:
+      order: asc               # highest timestamp = newest build wins
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: right-of-way-__GRP__
+  namespace: flux-system
+spec:
+  interval: 1m
+  sourceRef:
+    kind: GitRepository
+    name: right-of-way-__GRP__
+  git:
+    checkout:
+      ref:
+        branch: main
+    commit:
+      author:
+        email: fluxcdbot@users.noreply.github.com
+        name: fluxcdbot
+      messageTemplate: |
+        flux: roll dev to new image
+
+        {{ .Changed.Summary }}
+    push:
+      branch: main
+  update:
+    path: ./deploy/overlays/dev   # only Dev is automated; QA/Prod are pinned
+    strategy: Setters

@@ -1,0 +1,78 @@
+name: Vegetation Triage Lab 0, 3 and 4 K3s rehearsal
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/k3s-topic02.yml]
+  workflow_dispatch: {}
+concurrency:
+  group: vegetation-topic02-k3s
+  cancel-in-progress: false
+permissions:
+  contents: write
+  packages: write
+  pull-requests: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    env:
+      K3S_RELEASE: v1.37.3+k3s1
+      FLUX_RELEASE: v2.10.1
+      KUBECONFIG: /tmp/topic02-kubeconfig
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Boot an isolated K3s VM cluster
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cd "$tmp"
+          curl -fsSLO "https://github.com/k3s-io/k3s/releases/download/$K3S_RELEASE/k3s"
+          curl -fsSLO "https://github.com/k3s-io/k3s/releases/download/$K3S_RELEASE/sha256sum-amd64.txt"
+          grep -E ' [ *]?k3s$' sha256sum-amd64.txt | sha256sum -c -
+          sudo install -m 0755 k3s /usr/local/bin/k3s
+          sudo ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
+          sudo systemd-run --unit=topic02-k3s /usr/local/bin/k3s server --disable=traefik --disable=servicelb --disable=metrics-server --write-kubeconfig=/tmp/topic02-kubeconfig
+          for n in $(seq 1 60); do
+            if sudo test -s "$KUBECONFIG"; then break; fi
+            sleep 2
+          done
+          sudo chown "$(id -u):$(id -g)" "$KUBECONFIG"
+          for n in $(seq 1 45); do
+            if kubectl get nodes -o name 2>/dev/null | grep -q "^node/"; then break; fi
+            sleep 2
+          done
+          kubectl wait nodes --all --for=condition=Ready --timeout=150s
+          kubectl version
+      - name: Install Flux with image automation
+        run: |
+          set -euo pipefail
+          f="flux_${FLUX_RELEASE#v}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/fluxcd/flux2/releases/download/$FLUX_RELEASE/$f"
+          curl -fsSLO "https://github.com/fluxcd/flux2/releases/download/$FLUX_RELEASE/flux_${FLUX_RELEASE#v}_checksums.txt"
+          grep -F " $f" "flux_${FLUX_RELEASE#v}_checksums.txt" | sha256sum -c -
+          tar -xzf "$f" flux
+          sudo install -m 0755 flux /usr/local/bin/flux
+          flux install --version="$FLUX_RELEASE" --components=source-controller,kustomize-controller --components-extra=image-reflector-controller,image-automation-controller --network-policy=false --timeout=4m
+          for e in dev qa prod; do kubectl create namespace right-of-way-grp01-$e; done
+      - name: Stage and parameterize the isolated GitOps branch
+        run: bash topic02/scripts/k3s-topic02-rehearsal.sh seed
+      - name: Build the MVP, reconcile Dev and verify browser flow
+        run: bash topic02/scripts/k3s-topic02-rehearsal.sh dev
+      - name: Promote the exact good image via human-reviewed PRs, hold a defect and roll back
+        run: bash topic02/scripts/k3s-topic02-rehearsal.sh promote
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: topic02-k3s-evidence
+          path: ${{ runner.temp }}/topic02-evidence
+          if-no-files-found: ignore
+      - name: Diagnose and clean up the isolated GitOps branches
+        if: always()
+        run: |
+          kubectl get pods -A || true
+          kubectl -n flux-system get gitrepositories,kustomizations,imagerepositories,imagepolicies,imageupdateautomations || true
+          for suffix in "" -dev-to-qa -qa-to-prod -held-to-qa -qa-rollback; do
+            git push origin --delete "topic02-k3s-$GITHUB_RUN_ID${suffix}" || true
+          done

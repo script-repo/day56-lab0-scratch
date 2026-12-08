@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: right-of-way
+  labels:
+    app: right-of-way
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: right-of-way
+  template:
+    metadata:
+      labels:
+        app: right-of-way
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull            # [FACILITATOR SETUP] docker-registry secret in each namespace
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: app
+          image: ghcr.io/__GITHUB_ORG__/agentic-workshop-__GRP__:placeholder   # overlays set the real tag
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: right-of-way-config
+            - secretRef:
+                name: nai-credentials   # [FACILITATOR SETUP] NAI_BASE_URL, NAI_API_KEY, NAI_MODEL
+                optional: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}               # workshop only: data resets when the pod restarts
