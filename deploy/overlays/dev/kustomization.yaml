@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073
     newName: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073 # {"$imagepolicy": "flux-system:right-of-way-grp01-dev:name"}
-    newTag: main-bc136d8-1796766278 # {"$imagepolicy": "flux-system:right-of-way-grp01-dev:tag"}
+    newTag: main-3ca07d6-1796766306 # {"$imagepolicy": "flux-system:right-of-way-grp01-dev:tag"}
 configMapGenerator:
   - name: right-of-way-config
     literals:
