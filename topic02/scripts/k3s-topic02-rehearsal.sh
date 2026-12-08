@@ -32,7 +32,8 @@ make_tag(){
   printf 'main-%s-%s' "${sha:0:7}" "$(date +%s)"
 }
 forward(){
-  local env="$1" port="$2" pidfile="$RUNNER_TEMP/topic02-$env.pid"
+  local env="$1" port="$2" pidfile
+  pidfile="$RUNNER_TEMP/topic02-$env.pid"
   if [ -f "$pidfile" ]; then kill "$(cat "$pidfile")" 2>/dev/null || true; fi
   kubectl -n "$(namespace "$env")" port-forward svc/right-of-way "$port:80" >"$EVIDENCE/$env-port-forward.log" 2>&1 &
   echo $! >"$pidfile"
