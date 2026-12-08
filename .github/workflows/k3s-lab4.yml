@@ -14,7 +14,7 @@ permissions:
 jobs:
   rehearsal:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       WORKSHOP_SHA: a80aebbdad594cf3b26800e55098824c6e61ff2f
       K3S_RELEASE: v1.37.3+k3s1
@@ -224,9 +224,14 @@ jobs:
             git add "deploy/overlays/$env/kustomization.yaml"
             git commit -qm "Promote $env to $tag"
             git push origin "$branch"
-            pr="$(gh pr create --base "$BRANCH" --head "$branch" --title "Lab 4 rehearsal: $label" --body 'Disposable workshop rehearsal; simulated Proof Owner approval only.')"
-            test "$(gh pr diff "$pr" --name-only)" = "deploy/overlays/$env/kustomization.yaml"
-            gh pr merge "$pr" --squash --delete-branch
+            echo "Waiting for facilitator rehearsal PR review: $branch -> $BRANCH"
+            pr=""
+            for n in $(seq 1 180); do
+              pr="$(gh pr list --base "$BRANCH" --head "$branch" --state merged --json url --jq '.[0].url // empty')"
+              [ -n "$pr" ] && break
+              sleep 3
+            done
+            test -n "$pr"
             printf '| %s | %s | %s | %s | pass | n/a | pass | GO | %s |\n' "$(date -u +%T)" "$label" "$env" "$tag" "$pr" >> "$evidence/promotion-log.md"
             assert_tag "$env" "$tag"
           }
