@@ -1,7 +1,7 @@
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-HEADING = "Toronto Agentic AI Workshop | December 9"
+HEADING = "Complaint Clock Keeper | Team Purple Fox"
 
 def page():
     return "<!doctype html><title>Day 56 scratch</title><h1>" + escape(HEADING) + "</h1>"
