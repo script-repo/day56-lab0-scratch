@@ -160,7 +160,19 @@ jobs:
           curl -fsSL -d 'channel=web' -d 'received_date=2026-12-01' --data-urlencode 'text=SYNTHETIC. Annual credit card fee' http://127.0.0.1:18801/complaints > "$RUNNER_TEMP/mvp.html"
           for expected in credit_card fees_charges 2027-01-26 'Draft acknowledgement'; do grep -Fq "$expected" "$RUNNER_TEMP/mvp.html"; done
           curl -fsS http://127.0.0.1:18801/api/complaints | grep -Fq 'credit_card'
+          npm install --prefix "$RUNNER_TEMP/screenshot" playwright
+          "$RUNNER_TEMP/screenshot/node_modules/.bin/playwright" install chromium --with-deps
+          node - "$RUNNER_TEMP/screenshot" "$RUNNER_TEMP" <<'JS'
+          const {chromium}=require(process.argv[2]+"/node_modules/playwright");
+          (async()=>{const browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:1440,height:1050}});await page.goto("http://127.0.0.1:18801/complaints/1");await page.locator("text=Draft acknowledgement").waitFor();await page.screenshot({path:process.argv[3]+"/lab3-k3s-app.png",fullPage:true});await browser.close()})().catch(e=>{console.error(e);process.exit(1)});
+          JS
           echo "K3s Dev passed: Build $build / $tag, new heading, and Flux commit confirmed." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload deployed app screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab3-k3s-app
+          path: ${{ runner.temp }}/lab3-k3s-app.png
+          if-no-files-found: error
       - name: Diagnose failure without printing credentials
         if: failure()
         run: |
