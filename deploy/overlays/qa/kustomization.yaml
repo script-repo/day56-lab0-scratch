@@ -1,0 +1,16 @@
+# QA: pinned. Changes ONLY via a promotion PR (scripts/promote.sh) approved by the Proof Owner.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: day56-grp01-qa
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/script-repo/day56-lab0-scratch
+    newName: ghcr.io/script-repo/day56-lab0-scratch
+    newTag: main-a80aebb-1796757819
+configMapGenerator:
+  - name: day56-config
+    literals:
+      - APP_ENV=qa
+      - MOCK_LLM=1
+      - TEAM=grp01

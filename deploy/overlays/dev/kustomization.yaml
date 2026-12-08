@@ -1,0 +1,16 @@
+# DEV: Flux ImageUpdateAutomation rewrites the two marked lines automatically. Do not hand-edit them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: day56-grp01-dev
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/script-repo/day56-lab0-scratch
+    newName: ghcr.io/script-repo/day56-lab0-scratch # {"$imagepolicy": "flux-system:day56-grp01-dev:name"}
+    newTag: main-a80aebb-1796757819 # {"$imagepolicy": "flux-system:day56-grp01-dev:tag"}
+configMapGenerator:
+  - name: day56-config
+    literals:
+      - APP_ENV=dev
+      - MOCK_LLM=1
+      - TEAM=grp01
