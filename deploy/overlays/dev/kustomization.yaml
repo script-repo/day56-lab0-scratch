@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch
     newName: ghcr.io/script-repo/day56-lab0-scratch # {"$imagepolicy": "flux-system:day56-grp01-dev:name"}
-    newTag: main-a80aebb-1796757819 # {"$imagepolicy": "flux-system:day56-grp01-dev:tag"}
+    newTag: main-b488e97-1796757850 # {"$imagepolicy": "flux-system:day56-grp01-dev:tag"}
 configMapGenerator:
   - name: day56-config
     literals:
