@@ -1,0 +1,26 @@
+name: Lab Zero build
+on:
+  push:
+    branches: [main]
+    paths: [app/main.py]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Check the synthetic starter
+        run: python3 -m unittest discover -s tests -v
+      - name: Build and publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:main-${GITHUB_SHA::7}"
+          printf %s "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
+          docker push "$image"
+          echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
