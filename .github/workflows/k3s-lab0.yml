@@ -32,7 +32,7 @@ jobs:
           grep -E ' [ *]?k3s$' sha256sum-amd64.txt | sha256sum -c -
           sudo install -m 0755 k3s /usr/local/bin/k3s
           sudo ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
-          sudo systemd-run --unit=day56-k3s /usr/local/bin/k3s server --disable=traefik --disable=servicelb --disable=metrics-server --write-kubeconfig=/tmp/day56-kubeconfig --bind-address=127.0.0.1 --advertise-address=127.0.0.1
+          sudo systemd-run --unit=day56-k3s /usr/local/bin/k3s server --disable=traefik --disable=servicelb --disable=metrics-server --write-kubeconfig=/tmp/day56-kubeconfig
           for n in $(seq 1 60); do
             if sudo test -s "$KUBECONFIG"; then break; fi
             sleep 2
