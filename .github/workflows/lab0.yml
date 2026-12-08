@@ -32,3 +32,31 @@ jobs:
           test "$actual" = "$APP_BUILD_NUMBER.$APP_BUILD_ATTEMPT"
           echo "Verified build $actual in published image" >> "$GITHUB_STEP_SUMMARY"
           echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
+      - name: Test the exact Day 56 draft
+        env:
+          WORKSHOP_SHA: 6230997172488a2c8876129d3bf422d0a7b01f5c
+          RUN_NUMBER: ${{ github.run_number }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -eu
+          lab="$(mktemp -d)"
+          trap 'rm -rf "$lab"' EXIT
+          git init -q "$lab/source"
+          git -C "$lab/source" fetch -q --depth=1 https://github.com/script-repo/ntnx-agentic-swe-workshop-2026.git "$WORKSHOP_SHA"
+          git -C "$lab/source" checkout -q --detach FETCH_HEAD
+          python3 -c 'import yaml' || sudo apt-get install -y python3-yaml
+          bash "$lab/source/start.sh" --topic 01 --team grp01 --org script-repo --model synthetic --seed-tag main-a1b2c3d-1796739515 --dest-root "$lab/workspaces" --format v2 --yes
+          cd "$lab/workspaces/grp01-day56"
+          tag="main-${WORKSHOP_SHA:0:7}-$(date +%s)"
+          docker build --build-arg "APP_VERSION=$tag" --build-arg "APP_BUILD_NUMBER=$RUN_NUMBER" --build-arg "APP_BUILD_ATTEMPT=$ATTEMPT" --tag "day56-draft:$tag" .
+          container="$(docker run --detach --publish 127.0.0.1::8000 "day56-draft:$tag")"
+          trap 'docker rm --force "$container" >/dev/null; rm -rf "$lab"' EXIT
+          address="$(docker port "$container" 8000/tcp)"
+          build="$RUN_NUMBER"
+          if [ "$ATTEMPT" -gt 1 ]; then build="$build.$ATTEMPT"; fi
+          python3 scripts/check-build.py --url "http://$address/" --build "$build" --tag "$tag"
+          if python3 scripts/check-build.py --url "http://$address/" --build "$((RUN_NUMBER + 1))" --tag "$tag" --timeout 1; then
+            echo "Unexpected pass for an older build" >&2
+            exit 1
+          fi
+          echo "Verified draft $WORKSHOP_SHA in container: Build $build / $tag" >> "$GITHUB_STEP_SUMMARY"
