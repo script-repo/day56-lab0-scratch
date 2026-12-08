@@ -1,0 +1,176 @@
+name: Day 56 Lab 3 MVP K3s and Flux rehearsal
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/k3s-lab3.yml]
+  workflow_dispatch: {}
+concurrency:
+  group: day56-k3s-rehearsal
+  cancel-in-progress: true
+permissions:
+  contents: write
+  packages: write
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      WORKSHOP_SHA: a80aebbdad594cf3b26800e55098824c6e61ff2f
+      K3S_RELEASE: v1.37.3+k3s1
+      FLUX_RELEASE: v2.10.1
+      KUBECONFIG: /tmp/day56-kubeconfig
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Boot an isolated K3s VM cluster
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cd "$tmp"
+          curl -fsSLO "https://github.com/k3s-io/k3s/releases/download/$K3S_RELEASE/k3s"
+          curl -fsSLO "https://github.com/k3s-io/k3s/releases/download/$K3S_RELEASE/sha256sum-amd64.txt"
+          grep -E ' [ *]?k3s$' sha256sum-amd64.txt | sha256sum -c -
+          sudo install -m 0755 k3s /usr/local/bin/k3s
+          sudo ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
+          sudo systemd-run --unit=day56-k3s /usr/local/bin/k3s server --disable=traefik --disable=servicelb --disable=metrics-server --write-kubeconfig=/tmp/day56-kubeconfig
+          for n in $(seq 1 60); do
+            if sudo test -s "$KUBECONFIG"; then break; fi
+            sleep 2
+          done
+          sudo chown "$(id -u):$(id -g)" "$KUBECONFIG"
+          for n in $(seq 1 45); do
+            if kubectl get nodes -o name 2>/dev/null | grep -q "^node/"; then break; fi
+            sleep 2
+          done
+          kubectl wait nodes --all --for=condition=Ready --timeout=150s
+          kubectl version
+      - name: Install Flux with image automation
+        run: |
+          set -euo pipefail
+          f="flux_${FLUX_RELEASE#v}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/fluxcd/flux2/releases/download/$FLUX_RELEASE/$f"
+          curl -fsSLO "https://github.com/fluxcd/flux2/releases/download/$FLUX_RELEASE/flux_${FLUX_RELEASE#v}_checksums.txt"
+          grep -F " $f" "flux_${FLUX_RELEASE#v}_checksums.txt" | sha256sum -c -
+          tar -xzf "$f" flux
+          sudo install -m 0755 flux /usr/local/bin/flux
+          flux install --version="$FLUX_RELEASE" --components=source-controller,kustomize-controller --components-extra=image-reflector-controller,image-automation-controller --network-policy=false --timeout=4m
+          kubectl create namespace day56-grp01-dev
+      - name: Seed Group 1 and confirm Flux deploys the baseline image
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/workshop"
+          sync="$RUNNER_TEMP/lab"
+          topic="$RUNNER_TEMP/workspaces/grp01-day56"
+          branch="k3s-lab3-$GITHUB_RUN_ID"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          base="main-${WORKSHOP_SHA:0:7}-$(date +%s)"
+          printf 'SYNC=%s\nTOPIC=%s\nBRANCH=%s\nIMAGE=%s\nBASE=%s\n' "$sync" "$topic" "$branch" "$image" "$base" >> "$GITHUB_ENV"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth=1 https://github.com/script-repo/ntnx-agentic-swe-workshop-2026.git "$WORKSHOP_SHA"
+          git -C "$src" checkout -q --detach FETCH_HEAD
+          python3 -c 'import yaml' || python3 -m pip install --user pyyaml
+          "$src/start.sh" --topic 01 --team grp01 --org script-repo --model synthetic --seed-tag "$base" --dest-root "$RUNNER_TEMP/workspaces" --format v2 --yes
+          cd "$topic"
+          export IMAGE="$image" BRANCH="$branch"
+          python3 - <<'PY'
+          import os, pathlib, yaml
+          for p in (pathlib.Path('deploy/base/deployment.yaml'), pathlib.Path('deploy/overlays/dev/kustomization.yaml'), pathlib.Path('deploy/flux/image-automation.yaml')):
+              p.write_text(p.read_text().replace('ghcr.io/script-repo/agentic-workshop-grp01', os.environ['IMAGE']))
+          dep = pathlib.Path('deploy/base/deployment.yaml')
+          d = yaml.safe_load(dep.read_text())
+          d['spec']['template']['spec'].pop('imagePullSecrets')
+          dep.write_text(yaml.safe_dump(d, sort_keys=False))
+          svc = pathlib.Path('deploy/base/service.yaml')
+          s = yaml.safe_load(svc.read_text())
+          s['metadata'].pop('annotations', None)
+          s['spec']['type'] = 'ClusterIP'
+          svc.write_text(yaml.safe_dump(s, sort_keys=False))
+          src = yaml.safe_load(pathlib.Path('deploy/flux/gitrepository.yaml').read_text())
+          src['spec'].update(url=f"https://github.com/{os.environ['GITHUB_REPOSITORY']}.git", interval='10s')
+          src['spec']['ref']['branch'] = os.environ['BRANCH']
+          src['spec']['secretRef']['name'] = 'scratch-git'
+          dev = next(yaml.safe_load_all(pathlib.Path('deploy/flux/kustomizations.yaml').read_text()))
+          dev['spec']['interval'] = '10s'
+          reflect, policy, auto = yaml.safe_load_all(pathlib.Path('deploy/flux/image-automation.yaml').read_text())
+          reflect['spec']['interval'] = auto['spec']['interval'] = '10s'
+          reflect['spec'].pop('secretRef')
+          auto['spec']['git']['checkout']['ref']['branch'] = os.environ['BRANCH']
+          auto['spec']['git']['push']['branch'] = os.environ['BRANCH']
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'k3s-flux.yaml').write_text(yaml.safe_dump_all([src, dev, reflect, policy, auto], sort_keys=False))
+          PY
+          mkdir -p "$sync"
+          sed -i '/APP_ENV=dev/a\      - MOCK_LLM=1' deploy/overlays/dev/kustomization.yaml
+          cp -a deploy "$sync/"
+          cp app/main.py "$sync/app.py"
+          git -C "$sync" init -q -b "$branch"
+          git -C "$sync" config user.name 'Lab Zero rehearsal'
+          git -C "$sync" config user.email 'lab0@example.invalid'
+          git -C "$sync" add .
+          git -C "$sync" commit -qm 'Stage Group 1 baseline'
+          auth="$(printf '%s' "x-access-token:$GH_TOKEN" | base64 -w0)"
+          git -C "$sync" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push "https://github.com/$GITHUB_REPOSITORY.git" "$branch"
+          printf %s "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --provenance=false --sbom=false --push --build-arg "APP_VERSION=$base" --tag "$image:$base" .
+          kubectl -n flux-system create secret generic scratch-git --from-literal=username=x-access-token --from-literal=password="$GH_TOKEN"
+          kubectl apply -f "$RUNNER_TEMP/k3s-flux.yaml"
+          kubectl -n flux-system wait kustomization/day56-grp01-dev --for=condition=Ready --timeout=180s
+          kubectl -n day56-grp01-dev rollout status deploy/day56 --timeout=90s
+          test "$(kubectl -n day56-grp01-dev get deploy/day56 -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$image:$base"
+          echo "Baseline rollout: $base" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the lab change and verify Flux writeback and the running badge
+        run: |
+          set -euo pipefail
+          cd "$TOPIC"
+          sed -i 's/Hello from Day 56/Complaint Clock Keeper | Team Purple Fox/' app/main.py
+          cp -r checkpoints/cp2-mvp/app/. app/
+          cp -r checkpoints/cp2-mvp/tests/. tests/
+          cp checkpoints/cp2-mvp/requirements.txt .
+          sed -i 's/Hello from Day 56/Complaint Clock Keeper | Team Purple Fox/' app/main.py
+          python3 -m venv .venv
+          .venv/bin/pip install -q -r requirements.txt
+          MOCK_LLM=1 .venv/bin/python -m pytest -q
+          cp -r app tests requirements.txt "$SYNC/"
+          git -C "$SYNC" add app tests requirements.txt
+          git -C "$SYNC" commit -qm 'Lab 3: publish reviewed MVP'
+          change="$(git -C "$SYNC" rev-parse HEAD)"
+          tag="main-${change:0:7}-$(date +%s)"
+          auth="$(printf '%s' "x-access-token:$GH_TOKEN" | base64 -w0)"
+          git -C "$SYNC" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push "https://github.com/$GITHUB_REPOSITORY.git" "$BRANCH"
+          docker buildx build --provenance=false --sbom=false --push --build-arg "APP_VERSION=$tag" --build-arg "APP_BUILD_NUMBER=$GITHUB_RUN_NUMBER" --build-arg "APP_BUILD_ATTEMPT=$GITHUB_RUN_ATTEMPT" --tag "$IMAGE:$tag" .
+          for n in $(seq 1 65); do
+            running="$(kubectl -n day56-grp01-dev get deploy/day56 -o jsonpath='{.spec.template.spec.containers[0].image}')"
+            if [ "$running" = "$IMAGE:$tag" ]; then break; fi
+            sleep 3
+          done
+          test "$running" = "$IMAGE:$tag"
+          kubectl -n day56-grp01-dev rollout status deploy/day56 --timeout=120s
+          kubectl -n flux-system get imagepolicy/day56-grp01-dev -o jsonpath='{.status.latestRef.tag}' | grep -Fx "$tag"
+          git -C "$GITHUB_WORKSPACE" fetch origin "$BRANCH"
+          test "$(git -C "$GITHUB_WORKSPACE" show -s --format=%an FETCH_HEAD)" = fluxcdbot
+          git -C "$GITHUB_WORKSPACE" show "FETCH_HEAD:deploy/overlays/dev/kustomization.yaml" | grep -F "newTag: $tag"
+          test "$(git -C "$GITHUB_WORKSPACE" diff --name-only "$change" FETCH_HEAD)" = deploy/overlays/dev/kustomization.yaml
+          git -C "$GITHUB_WORKSPACE" show -s --format='Flux commit: %h %s' FETCH_HEAD >> "$GITHUB_STEP_SUMMARY"
+          kubectl -n day56-grp01-dev port-forward deploy/day56 18801:8000 >/tmp/day56-forward.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          build="$GITHUB_RUN_NUMBER"
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then build="$build.$GITHUB_RUN_ATTEMPT"; fi
+          python3 scripts/check-build.py --url http://127.0.0.1:18801/ --build "$build" --tag "$tag"
+          curl -fsS http://127.0.0.1:18801/ | grep -Fq 'Complaint Clock Keeper | Team Purple Fox'
+          curl -fsSL -d 'channel=web' -d 'received_date=2026-12-01' --data-urlencode 'text=SYNTHETIC. Annual credit card fee' http://127.0.0.1:18801/complaints > "$RUNNER_TEMP/mvp.html"
+          for expected in credit_card fees_charges 2027-01-26 'Draft acknowledgement'; do grep -Fq "$expected" "$RUNNER_TEMP/mvp.html"; done
+          curl -fsS http://127.0.0.1:18801/api/complaints | grep -Fq 'credit_card'
+          echo "K3s Dev passed: Build $build / $tag, new heading, and Flux commit confirmed." >> "$GITHUB_STEP_SUMMARY"
+      - name: Diagnose failure without printing credentials
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n flux-system get gitrepositories,kustomizations,imagerepositories,imagepolicies,imageupdateautomations || true
+          kubectl -n day56-grp01-dev get events --sort-by=.lastTimestamp | tail -25 || true
+          sudo journalctl -u day56-k3s -n 35 --no-pager || true
+      - name: Remove temporary GitOps branch
+        if: always()
+        run: |
+          if [ -n "${BRANCH:-}" ]; then
+            git push origin --delete "$BRANCH" || true
+          fi
