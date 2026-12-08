@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: right-of-way
+  labels:
+    app: right-of-way
+spec:
+  type: ClusterIP
+  selector:
+    app: right-of-way
+  ports:
+  - name: http
+    port: 80
+    targetPort: http

@@ -1,0 +1,12 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: right-of-way-grp01
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: ssh://git@github.com/script-repo/agentic-workshop-grp01.git
+  ref:
+    branch: main
+  secretRef:
+    name: right-of-way-grp01-deploy-key   # [FACILITATOR SETUP] SSH deploy key WITH write access (image automation pushes)

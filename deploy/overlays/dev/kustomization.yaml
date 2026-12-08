@@ -1,0 +1,15 @@
+# DEV: Flux ImageUpdateAutomation rewrites the two marked lines automatically. Do not hand-edit them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: right-of-way-grp01-dev
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073
+    newName: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073 # {"$imagepolicy": "flux-system:right-of-way-grp01-dev:name"}
+    newTag: main-bc136d8-1796766278 # {"$imagepolicy": "flux-system:right-of-way-grp01-dev:tag"}
+configMapGenerator:
+  - name: right-of-way-config
+    literals:
+      - APP_ENV=dev
+      - TEAM=grp01

@@ -1,0 +1,15 @@
+# PROD: pinned. Changes ONLY via a promotion PR (scripts/promote.sh) approved by the Proof Owner.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: right-of-way-grp01-prod
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073
+    newName: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073
+    newTag: main-bc136d8-1796766278
+configMapGenerator:
+  - name: right-of-way-config
+    literals:
+      - APP_ENV=prod
+      - TEAM=grp01
