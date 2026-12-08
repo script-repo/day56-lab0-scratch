@@ -1,0 +1,4 @@
+title=Your Problem, Our Pattern (Bring Your Own Mission)
+status=scaffold
+slug=byo
+source=use-case-06-byo.md

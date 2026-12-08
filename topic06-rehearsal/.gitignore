@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.db
+.env
+.pytest_cache/
+queue/runs/
+
+*.db
+*.db-*
+evals/reports/

@@ -1,0 +1,47 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: byo-__GRP__-dev
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./deploy/overlays/dev
+  prune: true
+  wait: true
+  timeout: 3m
+  targetNamespace: byo-__GRP__-dev
+  sourceRef:
+    kind: GitRepository
+    name: byo-__GRP__
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: byo-__GRP__-qa
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./deploy/overlays/qa
+  prune: true
+  wait: true
+  timeout: 3m
+  targetNamespace: byo-__GRP__-qa
+  sourceRef:
+    kind: GitRepository
+    name: byo-__GRP__
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: byo-__GRP__-prod
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./deploy/overlays/prod
+  prune: true
+  wait: true
+  timeout: 3m
+  targetNamespace: byo-__GRP__-prod
+  sourceRef:
+    kind: GitRepository
+    name: byo-__GRP__
