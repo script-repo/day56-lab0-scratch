@@ -1,0 +1,2 @@
+# Bounded queue
+One clean baseline; up to three attempts in two minutes, one ticket at a time. Two consecutive blocks stop the queue. One known, facilitator-reviewed stylesheet patch is allowed per ticket. Out-of-scope, stale, timed-out and test-failing changes produce no candidate ref. No network, credentials, auto-push, GitHub PR, merge, or deployment. Inspect the archived candidate diff, then open a manual PR if desired. This rehearsal is not a security sandbox for untrusted agent-generated files.

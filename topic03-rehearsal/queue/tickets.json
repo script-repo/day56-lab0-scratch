@@ -1,0 +1,6 @@
+[
+  {"id":"T1","title":"Improve minimum button target size","patch":"fixtures/spacing.patch"},
+  {"id":"T2","title":"Exercise refused out-of-scope change","patch":"fixtures/scope.patch"},
+  {"id":"T3","title":"Exercise stale patch","patch":"fixtures/stale.patch"},
+  {"id":"T4","title":"Prove this fourth item is not attempted","patch":"fixtures/spacing.patch"}
+]

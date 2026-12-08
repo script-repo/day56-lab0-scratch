@@ -1,0 +1,51 @@
+{
+  // OpenCode V2 project config for Day 56 (team __GRP__).
+  // Docs: https://opencode.ai/docs/config/ , /docs/providers/ , /docs/permissions/
+  // [VERIFY] If the lab VM runs OpenCode 1.x, use compat/opencode-v1/ instead (scripts/use-opencode-v1.sh).
+  "$schema": "https://opencode.ai/config.json",
+
+  // Default model = the private inference endpoint below.
+  "model": "nai/coder",
+
+  "providers": {
+    "nai": {
+      "name": "Nutanix Enterprise AI (lab)",
+      "env": ["NAI_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        // [FACILITATOR SETUP] NAI_BASE_URL is exported on the VM, e.g. https://<NAI host>/enterpriseai/gateway/v1
+        "baseURL": "{env:NAI_BASE_URL}"
+      },
+      "models": {
+        "coder": {
+          // [FACILITATOR SETUP] replaced at staging with the endpoint's model name
+          "modelID": "__NAI_MODEL__",
+          "name": "Lab model (private endpoint)"
+        }
+      }
+    }
+  },
+
+  // Project-wide guard rails. Agent files add narrower rules. Last matching rule wins.
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "ls *", "effect": "allow" },
+    { "action": "shell", "resource": "cat *", "effect": "allow" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
+    { "action": "shell", "resource": "kubectl *", "effect": "deny" },
+    { "action": "shell", "resource": "flux *", "effect": "deny" },
+    { "action": "shell", "resource": "gh *", "effect": "deny" },
+    { "action": "shell", "resource": "sudo *", "effect": "deny" },
+    { "action": "shell", "resource": "rm -rf *", "effect": "deny" },
+    { "action": "edit", "resource": "deploy/*", "effect": "deny" },
+    { "action": "edit", "resource": ".github/*", "effect": "deny" },
+    { "action": "edit", "resource": ".opencode/*", "effect": "deny" },
+    { "action": "edit", "resource": "opencode.jsonc", "effect": "deny" },
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "webfetch", "resource": "*", "effect": "deny" },
+    { "action": "websearch", "resource": "*", "effect": "deny" }
+  ]
+}

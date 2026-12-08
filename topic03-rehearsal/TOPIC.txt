@@ -1,0 +1,4 @@
+title=One City, Many Voices: The Resident Request Router
+status=scaffold
+slug=one-city
+source=use-case-writeups-v1.md section 3

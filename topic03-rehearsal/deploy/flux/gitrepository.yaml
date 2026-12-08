@@ -1,0 +1,12 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: one-city-__GRP__
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: ssh://git@github.com/__GITHUB_ORG__/agentic-workshop-__GRP__.git
+  ref:
+    branch: main
+  secretRef:
+    name: one-city-__GRP__-deploy-key   # [FACILITATOR SETUP] SSH deploy key WITH write access (image automation pushes)

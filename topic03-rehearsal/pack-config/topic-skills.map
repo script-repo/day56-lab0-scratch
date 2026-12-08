@@ -1,0 +1,8 @@
+# Which topic skills each pack agent may load (space separated). Used by agents/tools/apply-pack.sh.
+# SCAFFOLD / WIP: no topic skills exist yet, so every agent gets the pack skills only.
+spec-writer:
+data-forger:
+builder:
+tester:
+red-teamer:
+queue-runner:
