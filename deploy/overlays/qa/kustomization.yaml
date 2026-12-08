@@ -1,0 +1,15 @@
+# QA: pinned. Changes ONLY via a promotion PR (scripts/promote.sh) approved by the Proof Owner.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ask-the-archive-grp01-qa
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/script-repo/day56-lab0-scratch/topic04-48171215901
+    newName: ghcr.io/script-repo/day56-lab0-scratch/topic04-48171215901
+    newTag: main-a760719-1796767158
+configMapGenerator:
+  - name: ask-the-archive-config
+    literals:
+      - APP_ENV=qa
+      - TEAM=grp01
