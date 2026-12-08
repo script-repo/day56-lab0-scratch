@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch-topic03
     newName: ghcr.io/script-repo/day56-lab0-scratch-topic03 # {"$imagepolicy": "flux-system:one-city-grp01-dev:name"}
-    newTag: main-9f8a946-1796766240 # {"$imagepolicy": "flux-system:one-city-grp01-dev:tag"}
+    newTag: main-91bec5a-1796766388 # {"$imagepolicy": "flux-system:one-city-grp01-dev:tag"}
 configMapGenerator:
   - name: one-city-config
     literals:
