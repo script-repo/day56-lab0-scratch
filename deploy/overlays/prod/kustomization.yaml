@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch-topic05
     newName: ghcr.io/script-repo/day56-lab0-scratch-topic05
-    newTag: main-e354c47-1796767194
+    newTag: main-f8b7ec2-1796767226
 configMapGenerator:
   - name: swarm-config
     literals:
