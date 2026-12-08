@@ -1,0 +1,47 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ask-the-archive-__GRP__-dev
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./deploy/overlays/dev
+  prune: true
+  wait: true
+  timeout: 3m
+  targetNamespace: ask-the-archive-__GRP__-dev
+  sourceRef:
+    kind: GitRepository
+    name: ask-the-archive-__GRP__
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ask-the-archive-__GRP__-qa
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./deploy/overlays/qa
+  prune: true
+  wait: true
+  timeout: 3m
+  targetNamespace: ask-the-archive-__GRP__-qa
+  sourceRef:
+    kind: GitRepository
+    name: ask-the-archive-__GRP__
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ask-the-archive-__GRP__-prod
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./deploy/overlays/prod
+  prune: true
+  wait: true
+  timeout: 3m
+  targetNamespace: ask-the-archive-__GRP__-prod
+  sourceRef:
+    kind: GitRepository
+    name: ask-the-archive-__GRP__

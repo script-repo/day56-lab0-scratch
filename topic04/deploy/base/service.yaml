@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ask-the-archive
+  labels:
+    app: ask-the-archive
+  annotations:
+    metallb.io/address-pool: __METALLB_POOL__   # [FACILITATOR SETUP] or delete this line to use the default pool
+spec:
+  type: LoadBalancer        # MetalLB gives this Service an external IP from the pool
+  selector:
+    app: ask-the-archive
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
