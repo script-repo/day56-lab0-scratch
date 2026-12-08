@@ -1,0 +1,294 @@
+name: Topic 05 K3s / Flux rehearsal
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/k3s-topic05.yml, topic05-rehearsal/**]
+  workflow_dispatch: {}
+concurrency:
+  group: topic05-k3s-rehearsal
+  cancel-in-progress: true
+permissions:
+  contents: write
+  packages: write
+  pull-requests: write
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      WORKSHOP_SHA: e354c47a1c16e68da0136ec56f11dfbdc9e44abb
+      K3S_RELEASE: v1.37.3+k3s1
+      FLUX_RELEASE: v2.10.1
+      KUBECONFIG: /tmp/swarm-kubeconfig
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Boot an isolated K3s VM cluster
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cd "$tmp"
+          curl -fsSLO "https://github.com/k3s-io/k3s/releases/download/$K3S_RELEASE/k3s"
+          curl -fsSLO "https://github.com/k3s-io/k3s/releases/download/$K3S_RELEASE/sha256sum-amd64.txt"
+          grep -E ' [ *]?k3s$' sha256sum-amd64.txt | sha256sum -c -
+          sudo install -m 0755 k3s /usr/local/bin/k3s
+          sudo ln -sf /usr/local/bin/k3s /usr/local/bin/kubectl
+          sudo systemd-run --unit=swarm-k3s /usr/local/bin/k3s server --disable=traefik --disable=servicelb --disable=metrics-server --write-kubeconfig=/tmp/swarm-kubeconfig
+          for n in $(seq 1 60); do
+            if sudo test -s "$KUBECONFIG"; then break; fi
+            sleep 2
+          done
+          sudo chown "$(id -u):$(id -g)" "$KUBECONFIG"
+          for n in $(seq 1 45); do
+            if kubectl get nodes -o name 2>/dev/null | grep -q "^node/"; then break; fi
+            sleep 2
+          done
+          kubectl wait nodes --all --for=condition=Ready --timeout=150s
+          kubectl version
+      - name: Install Flux with image automation
+        run: |
+          set -euo pipefail
+          f="flux_${FLUX_RELEASE#v}_linux_amd64.tar.gz"
+          curl -fsSLO "https://github.com/fluxcd/flux2/releases/download/$FLUX_RELEASE/$f"
+          curl -fsSLO "https://github.com/fluxcd/flux2/releases/download/$FLUX_RELEASE/flux_${FLUX_RELEASE#v}_checksums.txt"
+          grep -F " $f" "flux_${FLUX_RELEASE#v}_checksums.txt" | sha256sum -c -
+          tar -xzf "$f" flux
+          sudo install -m 0755 flux /usr/local/bin/flux
+          flux install --version="$FLUX_RELEASE" --components=source-controller,kustomize-controller --components-extra=image-reflector-controller,image-automation-controller --network-policy=false --timeout=4m
+          for e in dev qa prod; do kubectl create namespace swarm-grp01-$e; done
+      - name: Seed Group 1 and confirm Flux deploys the baseline image
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/workshop"
+          sync="$RUNNER_TEMP/lab"
+          topic="$RUNNER_TEMP/workspaces/grp01-swarm"
+          branch="k3s-topic05-$GITHUB_RUN_ID"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-topic05"
+          base="main-${WORKSHOP_SHA:0:7}-$(date +%s)"
+          printf 'SYNC=%s\nTOPIC=%s\nBRANCH=%s\nIMAGE=%s\nBASE=%s\n' "$sync" "$topic" "$branch" "$image" "$base" >> "$GITHUB_ENV"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth=1 https://github.com/script-repo/ntnx-agentic-swe-workshop-2026.git "$WORKSHOP_SHA"
+          git -C "$src" checkout -q --detach FETCH_HEAD
+          cp -a "$GITHUB_WORKSPACE/topic05-rehearsal/." "$src/topics/05-one-voice-many-hands/"
+          python3 -c 'import yaml' || python3 -m pip install --user pyyaml
+          "$src/start.sh" --topic 05 --team grp01 --org script-repo --model synthetic --seed-tag "$base" --dest-root "$RUNNER_TEMP/workspaces" --format v2 --yes
+          cd "$topic"
+          export IMAGE="$image" BRANCH="$branch"
+          python3 - <<'PY'
+          import os, pathlib, yaml
+          for p in (pathlib.Path('deploy/base/deployment.yaml'), *(pathlib.Path(f'deploy/overlays/{e}/kustomization.yaml') for e in ('dev','qa','prod')), pathlib.Path('deploy/flux/image-automation.yaml')):
+              p.write_text(p.read_text().replace('ghcr.io/script-repo/agentic-workshop-grp01', os.environ['IMAGE']))
+          dep = pathlib.Path('deploy/base/deployment.yaml')
+          d = yaml.safe_load(dep.read_text())
+          dep.write_text(yaml.safe_dump(d, sort_keys=False))
+          svc = pathlib.Path('deploy/base/service.yaml')
+          s = yaml.safe_load(svc.read_text())
+          s['metadata'].pop('annotations', None)
+          s['spec']['type'] = 'ClusterIP'
+          svc.write_text(yaml.safe_dump(s, sort_keys=False))
+          src = yaml.safe_load(pathlib.Path('deploy/flux/gitrepository.yaml').read_text())
+          src['spec'].update(url=f"https://github.com/{os.environ['GITHUB_REPOSITORY']}.git", interval='10s')
+          src['spec']['ref']['branch'] = os.environ['BRANCH']
+          src['spec']['secretRef']['name'] = 'scratch-git'
+          envs = list(yaml.safe_load_all(pathlib.Path('deploy/flux/kustomizations.yaml').read_text()))
+          for env in envs: env['spec']['interval'] = '10s'
+          reflect, policy, auto = yaml.safe_load_all(pathlib.Path('deploy/flux/image-automation.yaml').read_text())
+          reflect['spec']['interval'] = auto['spec']['interval'] = '10s'
+          auto['spec']['git']['checkout']['ref']['branch'] = os.environ['BRANCH']
+          auto['spec']['git']['push']['branch'] = os.environ['BRANCH']
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'k3s-flux.yaml').write_text(yaml.safe_dump_all([src, *envs, reflect, policy, auto], sort_keys=False))
+          PY
+          mkdir -p "$sync"
+          for e in dev qa prod; do sed -i "/APP_ENV=$e/a\      - MOCK_LLM=1" deploy/overlays/$e/kustomization.yaml; done
+          cp -a deploy "$sync/"
+          cp app/main.py "$sync/app.py"
+          git -C "$sync" init -q -b "$branch"
+          git -C "$sync" config user.name 'Lab Zero rehearsal'
+          git -C "$sync" config user.email 'lab0@example.invalid'
+          git -C "$sync" add .
+          git -C "$sync" commit -qm 'Stage Group 1 baseline'
+          auth="$(printf '%s' "x-access-token:$GH_TOKEN" | base64 -w0)"
+          git -C "$sync" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push "https://github.com/$GITHUB_REPOSITORY.git" "$branch"
+          printf %s "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --provenance=false --sbom=false --push --build-arg "APP_VERSION=$base" --tag "$image:$base" .
+          kubectl -n flux-system create secret generic scratch-git --from-literal=username=x-access-token --from-literal=password="$GH_TOKEN"
+          kubectl -n flux-system create secret docker-registry ghcr-read --docker-server=ghcr.io --docker-username="$GITHUB_ACTOR" --docker-password="$GH_TOKEN"
+          for e in dev qa prod; do kubectl -n "swarm-grp01-$e" create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username="$GITHUB_ACTOR" --docker-password="$GH_TOKEN"; done
+          kubectl apply -f "$RUNNER_TEMP/k3s-flux.yaml"
+          kubectl -n flux-system wait kustomization/swarm-grp01-dev --for=condition=Ready --timeout=180s
+          kubectl -n swarm-grp01-dev rollout status deploy/swarm --timeout=90s
+          test "$(kubectl -n swarm-grp01-dev get deploy/swarm -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$image:$base"
+          for e in qa prod; do kubectl -n flux-system wait kustomization/swarm-grp01-$e --for=condition=Ready --timeout=180s; kubectl -n swarm-grp01-$e rollout status deploy/swarm --timeout=90s; done
+          echo "Baseline rollout: $base" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the lab change and verify Flux writeback and the running badge
+        run: |
+          set -euo pipefail
+          cd "$TOPIC"
+          cp -r checkpoints/cp2-mvp/app/. app/
+          cp -r checkpoints/cp2-mvp/tests/. tests/
+          printf '%s\n' 'Chief of Staff | Team Harbour' > app/heading.txt
+          cp checkpoints/cp3b-design/style.css app/
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+          cp -r app tests requirements.txt "$SYNC/"
+          git -C "$SYNC" add app tests requirements.txt
+          git -C "$SYNC" commit -qm 'Lab 3: publish reviewed MVP'
+          change="$(git -C "$SYNC" rev-parse HEAD)"
+          tag="main-${change:0:7}-$(date +%s)"
+          auth="$(printf '%s' "x-access-token:$GH_TOKEN" | base64 -w0)"
+          git -C "$SYNC" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push "https://github.com/$GITHUB_REPOSITORY.git" "$BRANCH"
+          docker buildx build --provenance=false --sbom=false --push --build-arg "APP_VERSION=$tag" --build-arg "APP_BUILD_NUMBER=$GITHUB_RUN_NUMBER" --build-arg "APP_BUILD_ATTEMPT=$GITHUB_RUN_ATTEMPT" --tag "$IMAGE:$tag" .
+          for n in $(seq 1 65); do
+            running="$(kubectl -n swarm-grp01-dev get deploy/swarm -o jsonpath='{.spec.template.spec.containers[0].image}')"
+            if [ "$running" = "$IMAGE:$tag" ]; then break; fi
+            sleep 3
+          done
+          test "$running" = "$IMAGE:$tag"
+          kubectl -n swarm-grp01-dev rollout status deploy/swarm --timeout=120s
+          kubectl -n flux-system get imagepolicy/swarm-grp01-dev -o jsonpath='{.status.latestRef.tag}' | grep -Fx "$tag"
+          git -C "$GITHUB_WORKSPACE" fetch origin "$BRANCH"
+          test "$(git -C "$GITHUB_WORKSPACE" show -s --format=%an FETCH_HEAD)" = fluxcdbot
+          git -C "$GITHUB_WORKSPACE" show "FETCH_HEAD:deploy/overlays/dev/kustomization.yaml" | grep -F "newTag: $tag"
+          test "$(git -C "$GITHUB_WORKSPACE" diff --name-only "$change" FETCH_HEAD)" = deploy/overlays/dev/kustomization.yaml
+          git -C "$GITHUB_WORKSPACE" show -s --format='Flux commit: %h %s' FETCH_HEAD >> "$GITHUB_STEP_SUMMARY"
+          kubectl -n swarm-grp01-dev port-forward deploy/swarm 18801:8000 >/tmp/swarm-forward.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          build="$GITHUB_RUN_NUMBER"
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then build="$build.$GITHUB_RUN_ATTEMPT"; fi
+          python3 scripts/check-build.py --url http://127.0.0.1:18801/ --build "$build" --tag "$tag"
+          curl -fsS http://127.0.0.1:18801/ | grep -Fq 'Chief of Staff | Team Harbour'
+          python3 scripts/http-smoke.py http://127.0.0.1:18801
+          printf 'GOOD_TAG=%s\nBUILD=%s\n' "$tag" "$build" >> "$GITHUB_ENV"
+          echo "Dev rollout proved; QA and Prod remain pinned" >> "$GITHUB_STEP_SUMMARY"
+      - name: Promote QA and Prod; hold a defective draft and roll QA back
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lab4-evidence"
+          evidence="$RUNNER_TEMP/lab4-evidence"
+          cd "$SYNC"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git config user.name 'Lab 4 rehearsal'
+          git config user.email 'lab4@example.invalid'
+          auth="$(printf '%s' "x-access-token:$GH_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          export GH_REPO="$GITHUB_REPOSITORY"
+          npm install --prefix "$RUNNER_TEMP/screenshot" playwright
+          "$RUNNER_TEMP/screenshot/node_modules/.bin/playwright" install chromium --with-deps
+          forward() {
+            local env="$1" port
+            case "$env" in dev) port=18801;; qa) port=18802;; prod) port=18803;; esac
+            if [ -f "/tmp/lab4-$env.pid" ]; then kill "$(cat "/tmp/lab4-$env.pid")" 2>/dev/null || true; fi
+            kubectl -n swarm-grp01-$env port-forward svc/swarm "$port:80" >"/tmp/lab4-$env.log" 2>&1 &
+            echo $! > "/tmp/lab4-$env.pid"
+            for n in $(seq 1 15); do curl -fsS "http://127.0.0.1:$port/health" && return; sleep 1; done
+            cat "/tmp/lab4-$env.log" >&2
+            return 1
+          }
+          status() {
+            for e in dev qa prod; do
+              printf '%s ' "$e"
+              kubectl -n swarm-grp01-$e get deploy swarm -o jsonpath='{.spec.template.spec.containers[0].image}'
+              printf ' service IP: '
+              kubectl -n swarm-grp01-$e get svc swarm -o jsonpath='{.spec.clusterIP}'
+              echo
+            done
+          }
+          assert_tag() {
+            local env="$1" tag="$2"
+            for n in $(seq 1 80); do
+              actual="$(kubectl -n swarm-grp01-$env get deploy/swarm -o jsonpath='{.spec.template.spec.containers[0].image}')"
+              [ "$actual" = "$IMAGE:$tag" ] && break
+              sleep 3
+            done
+            test "$actual" = "$IMAGE:$tag"
+            kubectl -n swarm-grp01-$env rollout status deploy/swarm --timeout=120s
+          }
+          capture() {
+            local env="$1" label="$2" port
+            case "$env" in dev) port=18801;; qa) port=18802;; prod) port=18803;; esac
+            forward "$env"
+            node - "$RUNNER_TEMP/screenshot" "$evidence/$label.png" "$port" <<'JS'
+          const {chromium}=require(process.argv[2]+"/node_modules/playwright");
+          (async()=>{const b=await chromium.launch({headless:true});const p=await b.newPage({viewport:{width:1440,height:1050}});await p.goto("http://127.0.0.1:"+process.argv[4]+"/");if(await p.locator("#board").count())await p.getByRole("heading",{name:"Queued",exact:true}).waitFor();await p.screenshot({path:process.argv[3],fullPage:true});await b.close()})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+          }
+          promote() {
+            local env="$1" tag="$2" label="$3" branch="topic05-$GITHUB_RUN_ID-$3"
+            git fetch origin "$BRANCH"
+            git switch -C "$branch" FETCH_HEAD
+            sed -i -E "s|^(\\s*newTag:).*|\\1 $tag|" "deploy/overlays/$env/kustomization.yaml"
+            git add "deploy/overlays/$env/kustomization.yaml"
+            git commit -qm "Promote $env to $tag"
+            git push origin "$branch"
+            echo "Waiting for facilitator rehearsal PR review: $branch -> $BRANCH"
+            pr=""
+            for n in $(seq 1 180); do
+              pr="$(gh pr list --base "$BRANCH" --head "$branch" --state merged --json url --jq '.[0].url // empty')"
+              [ -n "$pr" ] && break
+              sleep 3
+            done
+            test -n "$pr"
+            printf '| %s | %s | %s | %s | pass | n/a | pass | GO | %s |\n' "$(date -u +%T)" "$label" "$env" "$tag" "$pr" >> "$evidence/promotion-log.md"
+            assert_tag "$env" "$tag"
+          }
+          printf '| UTC | Stage | Environment | Tag | Tests | Evals | Human check | Decision | PR |\n|---|---|---|---|---|---|---|---|---|\n' > "$evidence/promotion-log.md"
+          assert_tag qa "$BASE"; assert_tag prod "$BASE"
+          status > "$evidence/01-dev-only.txt"
+          capture dev 01-dev; capture qa 01-qa-seed; capture prod 01-prod-seed
+          promote qa "$GOOD_TAG" dev-to-qa
+          assert_tag prod "$BASE"
+          status > "$evidence/02-qa.txt"
+          capture qa 02-qa
+          promote prod "$GOOD_TAG" qa-to-prod
+          status > "$evidence/03-prod.txt"
+          capture prod 03-prod
+          for e in qa prod; do
+            case "$e" in qa) port=18802;; prod) port=18803;; esac
+            python3 "$TOPIC/scripts/check-build.py" --url "http://127.0.0.1:$port/" --build "$BUILD" --tag "$GOOD_TAG"
+          done
+          cd "$TOPIC"
+          # Overlong Reviewer fixture must stop the review/draft and leave the outbox empty.
+          python3 - <<'PYFIX'
+          import json
+          from pathlib import Path
+          p = Path('data/brief.json')
+          data = json.loads(p.read_text())
+          data["review"][1] = "synthetic over-budget output " * 30
+          p.write_text(json.dumps(data))
+          PYFIX
+          bad="main-${GITHUB_SHA:0:7}-$(date +%s)"
+          docker buildx build --provenance=false --sbom=false --push --build-arg "APP_VERSION=$bad" --build-arg "APP_BUILD_NUMBER=$GITHUB_RUN_NUMBER" --build-arg "APP_BUILD_ATTEMPT=2" --tag "$IMAGE:$bad" .
+          assert_tag dev "$bad"
+          cd "$SYNC"
+          promote qa "$bad" held-change-to-qa
+          assert_tag prod "$GOOD_TAG"
+          forward qa
+          python3 "$TOPIC/scripts/http-smoke.py" http://127.0.0.1:18802 --held | tee "$evidence/qa-hold.log"
+          printf '| %s | held change | prod | %s | pass | n/a | FAIL: Reviewer output budget exceeded | NO-GO | not promoted |\n' "$(date -u +%T)" "$bad" >> "$evidence/promotion-log.md"
+          capture qa 04-qa-no-go
+          status > "$evidence/04-no-go.txt"
+          promote qa "$GOOD_TAG" qa-rollback
+          assert_tag prod "$GOOD_TAG"
+          status > "$evidence/05-rollback.txt"
+          capture qa 05-qa-rolled-back
+          echo "Lab 4: approved promotions, QA NO-GO, Prod pinned, QA rollback passed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Lab 4 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: topic05-lab4-promotion-evidence
+          path: ${{ runner.temp }}/lab4-evidence
+          if-no-files-found: ignore
+      - name: Diagnose failure without printing credentials
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n flux-system get gitrepositories,kustomizations,imagerepositories,imagepolicies,imageupdateautomations || true
+          kubectl -n swarm-grp01-dev get events --sort-by=.lastTimestamp | tail -25 || true
+          sudo journalctl -u swarm-k3s -n 35 --no-pager || true
+      - name: Remove temporary GitOps branch
+        if: always()
+        run: |
+          if [ -n "${BRANCH:-}" ]; then
+            git push origin --delete "$BRANCH" || true
+          fi

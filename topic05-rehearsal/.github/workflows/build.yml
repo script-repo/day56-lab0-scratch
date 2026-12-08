@@ -1,0 +1,90 @@
+# Chief of Staff CI: test -> build image -> push to GHCR.
+# Flux (in NKP) watches GHCR and rolls Dev forward on its own. QA/Prod move only by PR (scripts/promote.sh).
+# [VERIFY] action major versions; GitHub recommends pinning third-party actions to a full commit SHA.
+name: build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:          # Flux's own commits (deploy/**) and paperwork must not rebuild the image
+      - "deploy/**"
+      - "docs/**"
+      - "queue/**"
+      - "findings/**"
+      - "**/*.md"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  REQUIRE_EVALS: "false"   # Lab 5: Pipeline Owner changes this to "true"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest   # [FACILITATOR SETUP] or a self-hosted runner label
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Unit tests (mock model, no network)
+        env:
+          MOCK_LLM: "1"
+        run: python -m unittest discover -s tests -v
+      - name: Run live classifier evaluation when enabled
+        if: env.REQUIRE_EVALS == 'true'
+        env:
+          NAI_BASE_URL: ${{ secrets.NAI_BASE_URL }}
+          NAI_API_KEY: ${{ secrets.NAI_API_KEY }}
+          NAI_MODEL: ${{ vars.NAI_MODEL }}
+        run: python evals/run_evals.py --mode nai --out evals/reports/latest.json
+      - name: Eval gate (blocks missing or invalid evidence when enabled)
+        run: if [ -f evals/check_report.py ]; then python evals/check_report.py; else test "$REQUIRE_EVALS" != true; fi
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compute image tag (main-<sha7>-<unix time>)
+        id: meta
+        run: |
+          echo "tag=main-${GITHUB_SHA::7}-$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "image=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          provenance: false
+          sbom: false
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.tag }}
+            APP_BUILD_NUMBER=${{ github.run_number }}
+            APP_BUILD_ATTEMPT=${{ github.run_attempt }}
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+      - name: Verify the badge in the published image
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          RUN_NUMBER: ${{ github.run_number }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -eu
+          container="$(docker run --detach --tmpfs /data:uid=10001,gid=10001,mode=0700 --publish 127.0.0.1::8000 "$IMAGE")"
+          trap 'docker rm --force "$container" >/dev/null' EXIT
+          address="$(docker port "$container" 8000/tcp)"
+          build="$RUN_NUMBER"
+          if [ "$ATTEMPT" -gt 1 ]; then build="$build.$ATTEMPT"; fi
+          python3 scripts/check-build.py --url "http://$address/" --build "$build" --tag "$TAG"
+      - name: Summary
+        run: echo "Pushed ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"

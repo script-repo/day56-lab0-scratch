@@ -1,0 +1,4 @@
+title=One Voice, Many Hands: The Chief of Staff
+status=scaffold
+slug=swarm
+source=use-case-writeups-v1.md section 5

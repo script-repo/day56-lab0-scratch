@@ -1,0 +1,4 @@
+main{max-width:70rem;margin:auto;padding:1rem;font:16px/1.5 system-ui}
+section,article{padding:.75rem;border:1px solid #bbb;margin:.5rem 0}
+textarea,label{display:block} textarea{width:100%;min-height:5rem}
+button{font:inherit} .build-badge{position:fixed;bottom:.5rem;left:.5rem;background:white;padding:.25rem}

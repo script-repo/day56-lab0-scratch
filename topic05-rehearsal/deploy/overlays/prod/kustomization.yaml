@@ -1,0 +1,15 @@
+# PROD: pinned. Changes ONLY via a promotion PR (scripts/promote.sh) approved by the Proof Owner.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: swarm-__GRP__-prod
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/__GITHUB_ORG__/agentic-workshop-__GRP__
+    newName: ghcr.io/__GITHUB_ORG__/agentic-workshop-__GRP__
+    newTag: __SEED_TAG__
+configMapGenerator:
+  - name: swarm-config
+    literals:
+      - APP_ENV=prod
+      - TEAM=__GRP__
