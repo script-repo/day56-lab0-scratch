@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch
     newName: ghcr.io/script-repo/day56-lab0-scratch
-    newTag: main-a80aebb-1796758119
+    newTag: main-70a9feb-1796758157
 configMapGenerator:
   - name: day56-config
     literals:
