@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch-topic06
     newName: ghcr.io/script-repo/day56-lab0-scratch-topic06
-    newTag: main-e354c47-1796767946
+    newTag: main-83c53a0-1796767975
 configMapGenerator:
   - name: byo-config
     literals:
