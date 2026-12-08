@@ -2,7 +2,7 @@ name: Lab Zero build
 on:
   push:
     branches: [main]
-    paths: [app/main.py]
+    paths: [app/main.py, .github/workflows/lab0.yml]
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -21,6 +21,5 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}:main-${GITHUB_SHA::7}"
           printf %s "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
-          docker push "$image"
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false --push --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
           echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
