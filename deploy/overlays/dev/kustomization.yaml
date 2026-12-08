@@ -1,0 +1,16 @@
+# DEV: Flux ImageUpdateAutomation rewrites the two marked lines automatically. Do not hand-edit them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: one-city-grp01-dev
+resources:
+  - ../../base
+images:
+  - name: ghcr.io/script-repo/day56-lab0-scratch-topic03
+    newName: ghcr.io/script-repo/day56-lab0-scratch-topic03 # {"$imagepolicy": "flux-system:one-city-grp01-dev:name"}
+    newTag: main-e354c47-1796766216 # {"$imagepolicy": "flux-system:one-city-grp01-dev:tag"}
+configMapGenerator:
+  - name: one-city-config
+    literals:
+      - APP_ENV=dev
+      - MOCK_LLM=1
+      - TEAM=grp01
