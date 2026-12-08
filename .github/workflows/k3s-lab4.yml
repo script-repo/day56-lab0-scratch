@@ -182,9 +182,10 @@ jobs:
             local env="$1" port
             case "$env" in dev) port=18801;; qa) port=18802;; prod) port=18803;; esac
             if [ -f "/tmp/lab4-$env.pid" ]; then kill "$(cat "/tmp/lab4-$env.pid")" 2>/dev/null || true; fi
-            kubectl -n day56-grp01-$env port-forward svc/day56 "$port:8000" >"/tmp/lab4-$env.log" 2>&1 &
+            kubectl -n day56-grp01-$env port-forward svc/day56 "$port:80" >"/tmp/lab4-$env.log" 2>&1 &
             echo $! > "/tmp/lab4-$env.pid"
             for n in $(seq 1 15); do curl -fsS "http://127.0.0.1:$port/health" && return; sleep 1; done
+            cat "/tmp/lab4-$env.log" >&2
             return 1
           }
           status() {
