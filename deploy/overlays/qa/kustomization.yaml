@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073
     newName: ghcr.io/script-repo/day56-lab0-scratch/topic02-48168389073
-    newTag: main-3ca07d6-1796766306
+    newTag: main-bc136d8-1796766394
 configMapGenerator:
   - name: right-of-way-config
     literals:
