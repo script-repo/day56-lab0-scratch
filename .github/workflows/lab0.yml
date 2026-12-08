@@ -16,10 +16,19 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Build and publish
         env:
+          APP_BUILD_NUMBER: ${{ github.run_number }}
+          APP_BUILD_ATTEMPT: ${{ github.run_attempt }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}:main-${GITHUB_SHA::7}-$(date +%s)"
           printf %s "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx build --platform linux/amd64 --provenance=false --sbom=false --push --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
+          dockerfile="$(mktemp)"
+          cat Dockerfile > "$dockerfile"
+          printf '\nARG APP_BUILD_NUMBER\nARG APP_BUILD_ATTEMPT=1\nENV APP_BUILD_NUMBER=${APP_BUILD_NUMBER} APP_BUILD_ATTEMPT=${APP_BUILD_ATTEMPT}\n' >> "$dockerfile"
+          docker buildx build --file "$dockerfile" --build-arg APP_BUILD_NUMBER="$APP_BUILD_NUMBER" --build-arg APP_BUILD_ATTEMPT="$APP_BUILD_ATTEMPT" --platform linux/amd64 --provenance=false --sbom=false --push --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$image" .
+          docker pull "$image"
+          actual="$(docker run --rm --entrypoint python "$image" -c 'import os; print(os.environ["APP_BUILD_NUMBER"] + "." + os.environ["APP_BUILD_ATTEMPT"])')"
+          test "$actual" = "$APP_BUILD_NUMBER.$APP_BUILD_ATTEMPT"
+          echo "Verified build $actual in published image" >> "$GITHUB_STEP_SUMMARY"
           echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
