@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch-topic05
     newName: ghcr.io/script-repo/day56-lab0-scratch-topic05 # {"$imagepolicy": "flux-system:swarm-grp01-dev:name"}
-    newTag: main-f8b7ec2-1796767226 # {"$imagepolicy": "flux-system:swarm-grp01-dev:tag"}
+    newTag: main-79d99d6-1796767374 # {"$imagepolicy": "flux-system:swarm-grp01-dev:tag"}
 configMapGenerator:
   - name: swarm-config
     literals:
