@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch-topic06
     newName: ghcr.io/script-repo/day56-lab0-scratch-topic06 # {"$imagepolicy": "flux-system:byo-grp01-dev:name"}
-    newTag: main-e354c47-1796767946 # {"$imagepolicy": "flux-system:byo-grp01-dev:tag"}
+    newTag: main-83c53a0-1796767975 # {"$imagepolicy": "flux-system:byo-grp01-dev:tag"}
 configMapGenerator:
   - name: byo-config
     literals:
