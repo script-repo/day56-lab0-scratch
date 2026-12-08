@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths: [.github/workflows/k3s-lab0.yml]
   workflow_dispatch: {}
+concurrency:
+  group: day56-k3s-rehearsal
+  cancel-in-progress: true
 permissions:
   contents: write
   packages: write
@@ -35,6 +38,10 @@ jobs:
             sleep 2
           done
           sudo chown "$(id -u):$(id -g)" "$KUBECONFIG"
+          for n in $(seq 1 45); do
+            if kubectl get nodes -o name 2>/dev/null | grep -q "^node/"; then break; fi
+            sleep 2
+          done
           kubectl wait nodes --all --for=condition=Ready --timeout=150s
           kubectl version
       - name: Install Flux with image automation
@@ -130,11 +137,11 @@ jobs:
           test "$running" = "$IMAGE:$tag"
           kubectl -n day56-grp01-dev rollout status deploy/day56 --timeout=120s
           kubectl -n flux-system get imagepolicy/day56-grp01-dev -o jsonpath='{.status.latestRef.tag}' | grep -Fx "$tag"
-          git fetch origin "$BRANCH"
-          test "$(git show -s --format=%an FETCH_HEAD)" = fluxcdbot
-          git show "FETCH_HEAD:deploy/overlays/dev/kustomization.yaml" | grep -F "newTag: $tag"
-          test "$(git diff --name-only "$change" FETCH_HEAD)" = deploy/overlays/dev/kustomization.yaml
-          git show -s --format='Flux commit: %h %s' FETCH_HEAD >> "$GITHUB_STEP_SUMMARY"
+          git -C "$GITHUB_WORKSPACE" fetch origin "$BRANCH"
+          test "$(git -C "$GITHUB_WORKSPACE" show -s --format=%an FETCH_HEAD)" = fluxcdbot
+          git -C "$GITHUB_WORKSPACE" show "FETCH_HEAD:deploy/overlays/dev/kustomization.yaml" | grep -F "newTag: $tag"
+          test "$(git -C "$GITHUB_WORKSPACE" diff --name-only "$change" FETCH_HEAD)" = deploy/overlays/dev/kustomization.yaml
+          git -C "$GITHUB_WORKSPACE" show -s --format='Flux commit: %h %s' FETCH_HEAD >> "$GITHUB_STEP_SUMMARY"
           kubectl -n day56-grp01-dev port-forward deploy/day56 18801:8000 >/tmp/day56-forward.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
