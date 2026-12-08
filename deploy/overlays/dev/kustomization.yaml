@@ -7,7 +7,7 @@ resources:
 images:
   - name: ghcr.io/script-repo/day56-lab0-scratch/topic04-48171215901
     newName: ghcr.io/script-repo/day56-lab0-scratch/topic04-48171215901 # {"$imagepolicy": "flux-system:ask-the-archive-grp01-dev:name"}
-    newTag: main-a760719-1796767158 # {"$imagepolicy": "flux-system:ask-the-archive-grp01-dev:tag"}
+    newTag: main-e5cc8db-1796767187 # {"$imagepolicy": "flux-system:ask-the-archive-grp01-dev:tag"}
 configMapGenerator:
   - name: ask-the-archive-config
     literals:
